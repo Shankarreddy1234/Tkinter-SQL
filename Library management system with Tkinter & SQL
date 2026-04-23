@@ -1,0 +1,183 @@
+import sqlite3
+import tkinter as tk
+from tkinter import messagebox
+
+# ---------------- DATABASE ---------------- #
+def connect_db():
+    conn = sqlite3.connect("library.db")
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS books (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT,
+            author TEXT,
+            year INTEGER,
+            isbn TEXT
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+
+def insert_book(title, author, year, isbn):
+    conn = sqlite3.connect("library.db")
+    cur = conn.cursor()
+    cur.execute("INSERT INTO books VALUES (NULL, ?, ?, ?, ?)",
+                (title, author, year, isbn))
+    conn.commit()
+    conn.close()
+
+
+def view_books():
+    conn = sqlite3.connect("library.db")
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM books")
+    rows = cur.fetchall()
+    conn.close()
+    return rows
+
+
+def search_books(title="", author="", year="", isbn=""):
+    conn = sqlite3.connect("library.db")
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT * FROM books WHERE
+        title LIKE ? OR
+        author LIKE ? OR
+        year LIKE ? OR
+        isbn LIKE ?
+    """, (f"%{title}%", f"%{author}%", f"%{year}%", f"%{isbn}%"))
+    rows = cur.fetchall()
+    conn.close()
+    return rows
+
+
+def delete_book(id):
+    conn = sqlite3.connect("library.db")
+    cur = conn.cursor()
+    cur.execute("DELETE FROM books WHERE id=?", (id,))
+    conn.commit()
+    conn.close()
+
+
+def update_book(id, title, author, year, isbn):
+    conn = sqlite3.connect("library.db")
+    cur = conn.cursor()
+    cur.execute("""
+        UPDATE books SET
+        title=?, author=?, year=?, isbn=?
+        WHERE id=?
+    """, (title, author, year, isbn, id))
+    conn.commit()
+    conn.close()
+
+
+# ---------------- GUI ---------------- #
+connect_db()
+window = tk.Tk()
+window.title("Library Management System")
+window.geometry("700x400")
+
+# Labels
+tk.Label(window, text="Title").grid(row=0, column=0)
+tk.Label(window, text="Author").grid(row=0, column=2)
+tk.Label(window, text="Year").grid(row=1, column=0)
+tk.Label(window, text="ISBN").grid(row=1, column=2)
+
+# Entry fields
+title_text = tk.StringVar()
+author_text = tk.StringVar()
+year_text = tk.StringVar()
+isbn_text = tk.StringVar()
+
+entry_title = tk.Entry(window, textvariable=title_text)
+entry_author = tk.Entry(window, textvariable=author_text)
+entry_year = tk.Entry(window, textvariable=year_text)
+entry_isbn = tk.Entry(window, textvariable=isbn_text)
+
+entry_title.grid(row=0, column=1)
+entry_author.grid(row=0, column=3)
+entry_year.grid(row=1, column=1)
+entry_isbn.grid(row=1, column=3)
+
+# Listbox + Scrollbar
+listbox = tk.Listbox(window, height=10, width=60)
+listbox.grid(row=2, column=0, rowspan=6, columnspan=2)
+
+scrollbar = tk.Scrollbar(window)
+scrollbar.grid(row=2, column=2, rowspan=6)
+
+listbox.configure(yscrollcommand=scrollbar.set)
+scrollbar.configure(command=listbox.yview)
+
+selected_book = None
+
+
+def get_selected(event):
+    global selected_book
+    try:
+        index = listbox.curselection()[0]
+        selected_book = listbox.get(index)
+
+        entry_title.delete(0, tk.END)
+        entry_title.insert(tk.END, selected_book[1])
+
+        entry_author.delete(0, tk.END)
+        entry_author.insert(tk.END, selected_book[2])
+
+        entry_year.delete(0, tk.END)
+        entry_year.insert(tk.END, selected_book[3])
+
+        entry_isbn.delete(0, tk.END)
+        entry_isbn.insert(tk.END, selected_book[4])
+    except:
+        pass
+
+
+listbox.bind("<<ListboxSelect>>", get_selected)
+
+
+def view_command():
+    listbox.delete(0, tk.END)
+    for row in view_books():
+        listbox.insert(tk.END, row)
+
+
+def search_command():
+    listbox.delete(0, tk.END)
+    for row in search_books(title_text.get(), author_text.get(),
+                            year_text.get(), isbn_text.get()):
+        listbox.insert(tk.END, row)
+
+
+def add_command():
+    if title_text.get() == "" or author_text.get() == "":
+        messagebox.showwarning("Input Error", "Title and Author are required")
+        return
+    insert_book(title_text.get(), author_text.get(),
+                year_text.get(), isbn_text.get())
+    view_command()
+
+
+def delete_command():
+    if selected_book:
+        delete_book(selected_book[0])
+        view_command()
+
+
+def update_command():
+    if selected_book:
+        update_book(selected_book[0], title_text.get(),
+                    author_text.get(), year_text.get(), isbn_text.get())
+        view_command()
+
+
+# Buttons
+tk.Button(window, text="View All", width=12, command=view_command).grid(row=2, column=3)
+tk.Button(window, text="Search", width=12, command=search_command).grid(row=3, column=3)
+tk.Button(window, text="Add", width=12, command=add_command).grid(row=4, column=3)
+tk.Button(window, text="Update", width=12, command=update_command).grid(row=5, column=3)
+tk.Button(window, text="Delete", width=12, command=delete_command).grid(row=6, column=3)
+tk.Button(window, text="Exit", width=12, command=window.destroy).grid(row=7, column=3)
+
+window.mainloop()
